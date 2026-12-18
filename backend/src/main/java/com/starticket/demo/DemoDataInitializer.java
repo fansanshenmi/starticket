@@ -12,11 +12,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.sql.Statement;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Map;
 
 @Component
 @ConditionalOnProperty(name = "app.demo.enabled", havingValue = "true")
@@ -51,6 +56,78 @@ class DemoDataInitializer implements ApplicationRunner {
         seedComedyWeekend(organizerId, now);
         seedDigitalExhibition(organizerId, now);
         seedCampusConcert(organizerId, now);
+        seedShowcase(organizerId, now);
+    }
+
+    private void seedShowcase(long organizerId, Instant now) {
+        LocalDate first = now.atZone(SHANGHAI_ZONE).toLocalDate().plusWeeks(3)
+                .with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+        showcase(organizerId, now, "星河回声·上海演唱会", "CONCERT", "上海", "上海星河体育馆",
+                "弦乐四重奏与电子乐队同台，从一段钢琴独奏开始，逐渐铺开整座城市的夜色。",
+                Map.of("VIP", 680, "L1", 480, "L2", 280),
+                first.atTime(19, 30), first.plusDays(1).atTime(19, 30));
+        showcase(organizerId, now, "原创话剧《末班渡轮》", "THEATRE", "上海", "海派艺术剧院",
+                "大雾封江，四位陌生人留在候船室里。随着一封旧信被拆开，他们发现自己在等同一个人。",
+                Map.of("STALLS", 320, "BALCONY", 180),
+                first.plusDays(7).atTime(19, 30), first.plusDays(8).atTime(14, 30));
+        showcase(organizerId, now, "潮汐实验室·光影展", "EXHIBITION", "深圳", "湾区数字艺术中心",
+                "脚步会在地面激起光的涟漪。沿着三组互动装置，听一座海滨城市从清晨到深夜的声音。",
+                Map.of("STANDARD", 98, "STUDENT", 58),
+                first.plusDays(14).atTime(10, 0), first.plusDays(14).atTime(15, 0));
+        showcase(organizerId, now, "周五不加班·脱口秀", "COMEDY", "杭州", "滨江喜剧空间",
+                "五位喜剧演员轮番登台，聊聊办公室里的小误会、合租趣事和迟迟没用掉的年假。",
+                Map.of("FRONT", 158, "REAR", 98),
+                first.plusDays(20).atTime(20, 0));
+        showcase(organizerId, now, "校园乐队·冬日来信", "CAMPUS", "南京", "青年文化中心",
+                "三支高校乐队带来原创歌曲，压轴曲目由现场观众从校园点歌单中选出。",
+                Map.of("GUEST", 68, "GENERAL", 38),
+                first.plusDays(42).atTime(19, 0));
+        showcase(organizerId, now, "星光电台·现场录制", "OTHER", "上海", "星光中心",
+                "两位声音采集师带着各自的城市录音来到现场，邀请观众听声音猜地点，一起录制一期播客。",
+                Map.of("A1", 88),
+                first.plusDays(49).atTime(14, 0));
+        showcase(organizerId, now, "悬疑剧《第七排》", "THEATRE", "上海", "海派艺术剧院",
+                "剧院散场后，管理员在第七排发现一张明天的票。舞台灯光再次亮起，观众席也成了案发现场。",
+                Map.of("STALLS", 288, "BALCONY", 168),
+                first.plusDays(56).atTime(19, 30));
+        showcase(organizerId, now, "春日序曲·交响音乐会", "CONCERT", "上海", "上海星河体育馆",
+                "木管与弦乐交替奏出林间鸟鸣，下半场由青年钢琴家与乐团共同演绎春日协奏曲。",
+                Map.of("VIP", 520, "L1", 320, "L2", 180),
+                first.plusDays(63).atTime(19, 30));
+        showcase(organizerId, now, "像素花园·数字艺术展", "EXHIBITION", "深圳", "湾区数字艺术中心",
+                "从一颗像素种子出发，穿过由实时生成的花朵、投影和环境音乐组成的数字花园。",
+                Map.of("STANDARD", 118, "STUDENT", 68),
+                first.plusDays(70).atTime(10, 0), first.plusDays(71).atTime(14, 0));
+    }
+
+    private void showcase(long organizerId, Instant now, String title, String category, String city,
+                          String venueName, String description, Map<String, Integer> prices,
+                          LocalDateTime... sessions) {
+        if (eventExists(title)) return;
+
+        // 按场馆和分区编码匹配原有座位模板，不依赖数据库自增 ID。
+        Long venueId = firstId("SELECT id FROM st_venue WHERE name = ? AND city = ? ORDER BY id", venueName, city);
+        if (venueId == null) return;
+        record Area(long id, String name, String code) {}
+        List<Area> areas = jdbc.query("""
+                SELECT id, name, code FROM st_venue_area WHERE venue_id = ? ORDER BY sort_order, id
+                """, (rs, row) -> new Area(rs.getLong("id"), rs.getString("name"), rs.getString("code")), venueId)
+                .stream().filter(area -> prices.containsKey(area.code())).toList();
+        if (areas.size() != prices.size()) return;
+
+        long eventId = event(organizerId, title, category, city + " · " + venueName + "。" + description,
+                "本活动仅供演示，使用模拟支付。请按所选场次入场，开场前 30 分钟停止售票。", now);
+        List<String> colors = List.of("#5941DC", "#087A73", "#C15221");
+        for (LocalDateTime session : sessions) {
+            Instant start = session.atZone(SHANGHAI_ZONE).toInstant();
+            String name = venueName + " · " + session.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"));
+            long performanceId = performance(eventId, venueId, name, start, now, start.minus(30, ChronoUnit.MINUTES));
+            for (int i = 0; i < areas.size(); i++) {
+                Area area = areas.get(i);
+                tier(performanceId, area.id(), area.name(), prices.get(area.code()).toString(), colors.get(i), 4);
+            }
+            snapshot(performanceId);
+        }
     }
 
     private void seedSummerFestival(long organizerId, Instant now) {
@@ -211,12 +288,16 @@ class DemoDataInitializer implements ApplicationRunner {
     }
 
     private long performance(long eventId, long venueId, String name, Instant startsAt, Instant now) {
+        return performance(eventId, venueId, name, startsAt, now, startsAt.minus(2, ChronoUnit.HOURS));
+    }
+
+    private long performance(long eventId, long venueId, String name, Instant startsAt, Instant now, Instant salesEndAt) {
         return insert("""
                 INSERT INTO st_performance
                     (event_id, venue_id, name, starts_at, sales_start_at, sales_end_at, status, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'SCHEDULED', ?)
                 """, eventId, venueId, name, startsAt, now.minus(1, ChronoUnit.DAYS),
-                startsAt.minus(2, ChronoUnit.HOURS), now);
+                salesEndAt, now);
     }
 
     private void tier(long performanceId, long areaId, String name, String price, String color, int limit) {

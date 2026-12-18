@@ -20,7 +20,7 @@ interface TicketEventRepository extends JpaRepository<TicketEvent, Long> {
             WHERE e.status IN :statuses
               AND (:keyword = '' OR LOWER(e.title) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:category IS NULL OR e.category = :category)
-            ORDER BY e.updatedAt DESC
+            ORDER BY e.updatedAt DESC, e.id DESC
             """)
     Page<TicketEvent> searchPublic(@Param("statuses") Collection<EventStatus> statuses,
                                    @Param("keyword") String keyword,

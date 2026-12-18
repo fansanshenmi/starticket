@@ -134,7 +134,13 @@ docker compose up -d --build
 
 生产或共享环境必须通过 `STARTICKET_JWT_SECRET` 提供至少 32 字节的随机 JWT 密钥；未配置时应用只为本地开发生成一次性随机密钥。
 
-Docker Compose 默认开启本地 demo 数据，四个账号密码均为 `Password123`：`admin`、`organizer`、`checker`、`user`。首次启动会增量初始化上海、杭州、深圳、南京的 6 个活动、10 个未来场次、多个票档及 800 余个场次座位，覆盖演唱会、话剧、喜剧、展览和校园活动；重复启动不会覆盖已有订单。公开体验站固定为隔离的演示沙箱，并设置 `STARTICKET_DEMO_PUBLIC=true` 禁止 Outbox/死信人工重放；不要录入真实个人信息。正式业务环境必须设置 `STARTICKET_DEMO_ENABLED=false` 并更换所有密钥。
+Docker Compose 默认开启本地演示数据。`admin`、`organizer`、`checker`、`user` 四个账号的默认密码均为 `Password123`。
+
+首次部署到空数据库时，系统会创建 15 个活动、23 个未来场次、49 个票档和 1,988 个场次座位。首页第一屏列表展示新增的 9 个活动，涵盖演唱会、话剧、展览、喜剧、校园活动和其他活动。原有 6 个活动可在第二页查看。
+
+新增场次从首次初始化满三周后的首个周六起排期，按上海时间计算。已有部署升级时保留原有数据卷，执行 `docker compose up -d --build` 即可。初始化会跳过同名活动，不会重排已有场次或覆盖订单。场馆模板已被修改的情况下，缺少对应场馆或分区的新增活动会跳过。
+
+公开体验站设置 `STARTICKET_DEMO_PUBLIC=true` 禁止 Outbox/死信人工重放，请勿录入真实个人信息。正式业务环境必须设置 `STARTICKET_DEMO_ENABLED=false` 并更换所有密钥。
 
 如果浏览器提示拒绝连接，先确认 Docker Desktop 已启动，再执行：
 
