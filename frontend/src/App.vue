@@ -77,7 +77,7 @@ function selectWorkspace(current: User) {
 }
 
 function requestLogin() {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  document.querySelector<HTMLInputElement>('.auth-card input')?.focus()
   ElMessage.info('请先登录或注册后再下单')
 }
 
@@ -95,49 +95,55 @@ onMounted(async () => {
 
 <template>
   <template v-if="!user">
-    <div class="demo-banner">公开演示沙箱 · 管理员账号已预填 · 请勿录入真实个人信息</div>
-    <main class="shell">
-      <section class="intro">
-        <span class="eyebrow">STAR TICKET</span>
-        <h1>城市现场，<br />一票抵达。</h1>
-        <p>发现演唱会、话剧、展览和校园活动，选座、购票、入场核销一站完成。</p>
-      </section>
+    <div class="night">
+      <header class="masthead">
+        <strong class="brand"><img src="./mark.svg" alt="" />StarTicket</strong>
+        <span>公开演示沙箱 · 请勿录入真实个人信息</span>
+      </header>
+      <main class="shell">
+        <section class="intro">
+          <h1>城市现场，<br />一票抵达。</h1>
+          <p>从音乐节到小剧场，发现城市里的下一场精彩。</p>
+          <a href="#events">浏览活动 <span aria-hidden="true">↓</span></a>
+        </section>
 
-      <el-card class="auth-card" shadow="never">
-        <h2>{{ title }}</h2>
-        <el-segmented v-model="mode" :options="[
-          { label: '登录', value: 'login' },
-          { label: '注册', value: 'register' },
-        ]" />
-        <el-form label-position="top" @submit.prevent="submit">
-          <template v-if="mode === 'register'">
-            <el-form-item label="用户名">
-              <el-input v-model="form.username" autocomplete="username" placeholder="4–32位字母、数字或下划线" />
+        <el-card class="auth-card" shadow="never">
+          <h2>{{ title }}</h2>
+          <el-segmented v-model="mode" :options="[
+            { label: '登录', value: 'login' },
+            { label: '注册', value: 'register' },
+          ]" />
+          <el-form label-position="top" @submit.prevent="submit">
+            <template v-if="mode === 'register'">
+              <el-form-item label="用户名">
+                <el-input v-model="form.username" autocomplete="username" placeholder="4–32位字母、数字或下划线" />
+              </el-form-item>
+              <el-form-item label="邮箱">
+                <el-input v-model="form.email" autocomplete="email" placeholder="name@example.com" />
+              </el-form-item>
+            </template>
+            <el-form-item v-else label="用户名或邮箱">
+              <el-input v-model="form.login" autocomplete="username" />
             </el-form-item>
-            <el-form-item label="邮箱">
-              <el-input v-model="form.email" autocomplete="email" placeholder="name@example.com" />
+            <el-form-item label="密码">
+              <el-input v-model="form.password" type="password" show-password
+                        :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" />
             </el-form-item>
-          </template>
-          <el-form-item v-else label="用户名或邮箱">
-            <el-input v-model="form.login" autocomplete="username" />
-          </el-form-item>
-          <el-form-item label="密码">
-            <el-input v-model="form.password" type="password" show-password
-                      :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" />
-          </el-form-item>
-          <el-button native-type="submit" type="primary" size="large" :loading="loading">
-            {{ mode === 'login' ? '登录' : '注册并登录' }}
-          </el-button>
-        </el-form>
-      </el-card>
-    </main>
-    <section class="guest-events"><PublicEvents :authenticated="false" @login-required="requestLogin" /></section>
+            <el-button native-type="submit" type="primary" size="large" :loading="loading">
+              {{ mode === 'login' ? '登录' : '注册并登录' }}
+            </el-button>
+          </el-form>
+          <div class="stub">演示管理员账号已预填<span aria-hidden="true"></span></div>
+        </el-card>
+      </main>
+    </div>
+    <section id="events" class="guest-events"><PublicEvents :authenticated="false" @login-required="requestLogin" /></section>
   </template>
 
   <main v-else class="dashboard-shell">
     <div class="demo-banner dashboard-banner">公开演示沙箱 · 数据仅用于项目展示</div>
     <header class="dashboard-header">
-      <div><strong>StarTicket</strong><span>{{ user.username }} · {{ user.roles.join(' / ') }}</span></div>
+      <div><strong class="brand"><img src="./mark.svg" alt="" />StarTicket</strong><span>{{ user.username }} · {{ user.roles.join(' / ') }}</span></div>
       <el-button @click="logout">退出登录</el-button>
     </header>
     <el-tabs v-model="workspace" type="border-card">

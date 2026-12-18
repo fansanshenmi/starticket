@@ -7,7 +7,7 @@ import { api, errorMessage } from './api'
 const props = withDefaults(defineProps<{ authenticated?: boolean }>(), { authenticated: true })
 const emit = defineEmits<{ loginRequired: [] }>()
 
-type EventSummary = { id: number; title: string; category: string; status: string }
+type EventSummary = { id: number; title: string; category: keyof typeof categories; status: string }
 type Performance = { id: number; name: string; startsAt: string }
 type EventDetail = EventSummary & { description: string; posterUrl?: string; purchaseNotice: string; performances: Performance[] }
 type Seat = { seatId: number; seatCode: string; price: number; status: string }
@@ -16,11 +16,17 @@ type Order = { orderNo: string; totalAmount: number; status: string; expiresAt: 
 type Ticket = { ticketNo: string; code: string; status: string; performanceName: string; startsAt: string; seatCode: string; tierName: string }
 type PageResult<T> = { content: T[]; page: number; size: number; totalElements: number; totalPages: number }
 
+const categories = {
+  CONCERT: '演唱会', THEATRE: '话剧', EXHIBITION: '展览',
+  COMEDY: '喜剧', CAMPUS: '校园活动', OTHER: '其他',
+}
+
 const labels: Record<string, string> = {
   APPROVED: '已通过', ON_SALE: '售票中', PENDING_PAYMENT: '待支付', PAID: '已支付',
   CANCELLED: '已取消', EXPIRED: '已超时', REFUNDED: '已退款', VALID: '可使用',
   USED: '已核销', REFUNDING: '退款中',
 }
+const listState = ref<'loading' | 'ready' | 'error'>('loading')
 const events = ref<EventSummary[]>([])
 const detail = ref<EventDetail | null>(null)
 const seatMap = ref<SeatMap | null>(null)
@@ -42,11 +48,18 @@ function remaining(expiresAt: string) {
 }
 
 async function loadEvents() {
-  const { data } = await api.get<PageResult<EventSummary>>('/api/events', {
-    params: { keyword: keyword.value, category: category.value || undefined, page: eventPage.page, size: eventPage.size },
-  })
-  events.value = data.content
-  eventPage.total = data.totalElements
+  listState.value = 'loading'
+  try {
+    const { data } = await api.get<PageResult<EventSummary>>('/api/events', {
+      params: { keyword: keyword.value, category: category.value || undefined, page: eventPage.page, size: eventPage.size },
+    })
+    events.value = data.content
+    eventPage.total = data.totalElements
+    listState.value = 'ready'
+  } catch (error) {
+    listState.value = 'error'
+    throw error
+  }
 }
 
 async function loadOrders() {
@@ -96,7 +109,12 @@ function toggleSeat(seat: Seat) {
 }
 
 async function createOrder() {
-  if (!props.authenticated) { emit('loginRequired'); return }
+  if (!props.authenticated) {
+    detail.value = null
+    seatMap.value = null
+    emit('loginRequired')
+    return
+  }
   if (!seatMap.value || !selectedSeats.value.length) return
   try {
     const { data } = await api.post<Order>('/api/orders', {
@@ -132,30 +150,47 @@ onUnmounted(() => window.clearInterval(timer))
 </script>
 
 <template>
-  <el-tabs type="border-card">
+  <el-tabs :class="{ 'guest-list': !authenticated }">
     <el-tab-pane label="活动购票">
       <section class="admin-panel">
         <div class="panel-heading">
-          <div><span class="eyebrow">CITY EVENTS</span><h2>已上线活动</h2></div>
+          <h2>已上线活动</h2>
           <div class="search-row">
             <el-input v-model="keyword" clearable placeholder="搜索活动名称" class="event-search"
                       @keyup.enter="searchEvents" @clear="searchEvents" />
             <el-select v-model="category" clearable placeholder="全部类别" @change="searchEvents">
-              <el-option label="演唱会" value="CONCERT" /><el-option label="话剧" value="THEATRE" />
-              <el-option label="展览" value="EXHIBITION" /><el-option label="喜剧" value="COMEDY" />
-              <el-option label="校园活动" value="CAMPUS" /><el-option label="其他" value="OTHER" />
+              <el-option v-for="(name, key) in categories" :key="key" :label="name" :value="key" />
             </el-select>
             <el-button type="primary" @click="searchEvents">搜索</el-button>
           </div>
         </div>
         <el-row :gutter="18">
           <el-col v-for="item in events" :key="item.id" :xs="24" :sm="12" :md="8">
-            <el-card shadow="hover" class="event-card" @click="open(item.id)">
-              <span class="eyebrow">{{ item.category }}</span><h3>{{ item.title }}</h3><el-tag type="success">{{ label(item.status) }}</el-tag>
-            </el-card>
+            <button class="event-card" :data-kind="item.category" @click="open(item.id)">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <path v-if="item.category === 'CONCERT'" d="M21 45V16l32-7v29M21 24l32-7M21 45a8 6 -20 1 1-16 5 8 6 -20 1 1 16-5m32-7a8 6 -20 1 1-16 5 8 6 -20 1 1 16-5"/>
+                <path v-else-if="item.category === 'THEATRE'" d="M8 11q24 10 48 0v16q0 22-24 30Q8 49 8 27ZM18 28l6 2m16 0 6-2M22 39q10 13 20 0"/>
+                <path v-else-if="item.category === 'COMEDY'" d="M26 25a14 14 0 1 1 14 14ZM26 25 7 50l8 8 25-19M34 17l14 14"/>
+                <path v-else-if="item.category === 'CAMPUS'" d="M4 24 32 10l28 14-28 14ZM15 31v14q17 13 34 0V31m9-6v21"/>
+                <path v-else d="M32 5 59 52H5ZM32 19a18 18 0 1 0 .1 0Z"/>
+              </svg>
+              <span>
+                <small>{{ categories[item.category] ?? item.category }}</small>
+                <strong>{{ item.title }}</strong>
+                <el-tag type="success" round>{{ label(item.status) }}</el-tag>
+              </span>
+            </button>
           </el-col>
         </el-row>
-        <el-empty v-if="!events.length" description="没有匹配的已上线活动" />
+        <div v-if="listState === 'error'" class="event-empty" role="alert">
+          活动加载失败
+          <el-button text type="primary" @click="searchEventsPage">重新加载</el-button>
+        </div>
+        <div v-else-if="!events.length && listState === 'loading'" class="event-empty" role="status">正在加载活动…</div>
+        <div v-else-if="!events.length" class="event-empty">
+          <img src="./mark.svg" alt="" />
+          <p>{{ keyword || category ? '没有匹配的活动，试试其他关键词或类别' : '暂无在售活动，请稍后再来看看' }}</p>
+        </div>
         <el-pagination v-if="eventPage.total > eventPage.size" background layout="prev, pager, next"
                        :current-page="eventPage.page + 1" :page-size="eventPage.size" :total="eventPage.total"
                        @current-change="changeEventPage" />
@@ -210,7 +245,7 @@ onUnmounted(() => window.clearInterval(timer))
         <h3>{{ seatMap.performanceName }} · 座位图</h3>
         <div class="seat-grid">
           <button v-for="seat in seatMap.seats" :key="seat.seatId" :disabled="seat.status !== 'AVAILABLE'"
-                  :class="{ selected: selectedSeats.includes(seat.seatId) }" @click="toggleSeat(seat)">
+                  :aria-pressed="selectedSeats.includes(seat.seatId)" :class="{ selected: selectedSeats.includes(seat.seatId) }" @click="toggleSeat(seat)">
             {{ seat.seatCode }}<small>¥{{ seat.price }}</small>
           </button>
         </div>

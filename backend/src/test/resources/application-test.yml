@@ -1,6 +1,7 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:starticket;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    # 各测试类指定独立库名，避免同一 JVM 内的 H2 数据相互影响。
+    url: jdbc:h2:mem:${spring.datasource.name:starticket};MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
     username: sa
     password:
     driver-class-name: org.h2.Driver

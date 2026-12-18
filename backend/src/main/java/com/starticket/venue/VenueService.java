@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -80,7 +81,8 @@ public class VenueService {
                 ? Map.of()
                 : seats.findByArea_IdIn(areaIds).stream()
                         .sorted(Comparator.comparing(Seat::getAreaId)
-                                .thenComparingInt(seat -> Integer.parseInt(seat.getRowLabel()))
+                                .thenComparing(VenueService::rowNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+                                .thenComparing(Seat::getRowLabel)
                                 .thenComparingInt(Seat::getSeatNumber))
                         .collect(Collectors.groupingBy(
                                 Seat::getAreaId,
@@ -91,6 +93,12 @@ public class VenueService {
                         seatsByArea.getOrDefault(area.getId(), List.of())))
                 .toList();
         return new VenueLayout(VenueSummary.from(venue), areaViews);
+    }
+
+    // 自动生成的数字排按数值排序，演示场馆的字母排随后按原排号排序。
+    private static BigInteger rowNumber(Seat seat) {
+        String label = seat.getRowLabel();
+        return !label.isEmpty() && label.chars().allMatch(Character::isDigit) ? new BigInteger(label) : null;
     }
 
     private Venue requireVenue(Long venueId) {

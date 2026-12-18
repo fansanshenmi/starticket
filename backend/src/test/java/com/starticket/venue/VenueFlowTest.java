@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.name=starticket_venue")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class VenueFlowTest {
@@ -91,6 +91,19 @@ class VenueFlowTest {
                 .andExpect(jsonPath("$.areas[0].seats.length()").value(12))
                 .andExpect(jsonPath("$.areas[0].seats[0].code").value("A1-1-1"))
                 .andExpect(jsonPath("$.areas[0].seats[9].code").value("A1-10-1"));
+
+        jdbcTemplate.update("""
+                INSERT INTO st_seat (area_id, row_label, seat_number, code)
+                VALUES (?, 'B', 1, 'B-01'), (?, 'A', 10, 'A-10'), (?, 'A', 2, 'A-02')
+                """, areaId, areaId, areaId);
+        mockMvc.perform(get("/api/organizer/venues/{venueId}/layout", venueId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.areas[0].seats.length()").value(15))
+                .andExpect(jsonPath("$.areas[0].seats[9].rowLabel").value("10"))
+                .andExpect(jsonPath("$.areas[0].seats[12].code").value("A-02"))
+                .andExpect(jsonPath("$.areas[0].seats[13].code").value("A-10"))
+                .andExpect(jsonPath("$.areas[0].seats[14].code").value("B-01"));
     }
 
     private String register(String username, String email) throws Exception {

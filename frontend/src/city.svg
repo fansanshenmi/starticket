@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 520">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffe39b"/><stop offset="1" stop-color="#ff7793"/>
+    </linearGradient>
+    <pattern id="lights" width="34" height="41" patternUnits="userSpaceOnUse">
+      <path fill="#514691" d="M2 3h4v6H2zm8 0h4v6h-4zm8 10h4v6h-4zM2 23h4v6H2zm24 10h4v6h-4z"/>
+      <path fill="#ffba88" d="M10 13h4v5h-4zm16 10h4v5h-4z"/>
+    </pattern>
+    <path id="spark" fill="#fff2c0" d="M0-14Q1-1 10 0 1 1 0 14-1 1-10 0-1-1 0-14"/>
+    <path id="block" d="M0 500V382h22v-38h23v52h15V295l39-15v91h19v-39h22v-9h12v9h12v67h25v-40h42v53h26v-75h7v-16h21v16h9v49h26v-25h21v-23h42v78h17v84Z"/>
+    <g id="town">
+      <use xlink:href="#block" fill="#24205c"/>
+      <use xlink:href="#block" fill="url(#lights)"/>
+    </g>
+    <g id="spoke" fill="none" stroke="#ffd5a0" stroke-width="1.6">
+      <path d="M-29-108 0 0 29-108M0 0V-112" opacity=".75"/>
+      <circle cy="-112" r="6" fill="#392968"/>
+      <circle cy="-112" r="2" fill="#ffdd84"/>
+    </g>
+    <g id="quarter">
+      <use xlink:href="#spoke"/><use xlink:href="#spoke" transform="rotate(30)"/><use xlink:href="#spoke" transform="rotate(60)"/>
+    </g>
+  </defs>
+  <use xlink:href="#spark" x="604" y="80"/><use xlink:href="#spark" x="839" y="48"/>
+  <use xlink:href="#spark" x="54" y="209"/><use xlink:href="#spark" x="1350" y="145"/>
+  <path fill="#ffdbc3" d="M626 175 803 60 632 177ZM747 156l141-79-138 82Z"/>
+  <circle fill="url(#sun)" cx="652" cy="347" r="118"/>
+  <path fill="#ffb690" opacity=".75" d="M329 319h338l-170-6zm290-32h356l-220-5zm-199 59h272l-81 4zm-397 9 292-9 90 9z"/>
+  <path fill="#7e498c" d="M0 381q170-44 315 8t264-9 230-13 253-2 378-18v173H0Z"/>
+  <g transform="translate(744 344)">
+    <circle r="112" fill="none" stroke="#3e296d" stroke-width="7"/>
+    <circle r="101" fill="none" stroke="#ffd596" stroke-width="3" stroke-dasharray="3 4"/>
+    <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+    <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+    <path stroke="#30205f" stroke-width="10" d="M-48 134 0 0l48 134" fill="none"/>
+    <circle r="12" fill="#312062" stroke="#ffd888" stroke-width="4"/>
+  </g>
+  <use xlink:href="#town" x="-38" y="46"/><use xlink:href="#town" x="307" y="60"/>
+  <use xlink:href="#town" x="812" y="13"/><use xlink:href="#town" x="1171" y="26"/>
+  <path fill="#20194d" d="m470 463 16-88 6-85 6 85 17 88zm-24-67h92l-10 10h-69z"/>
+  <circle cx="492" cy="378" r="18" fill="#332565" stroke="#ffaf86" stroke-width="3"/>
+  <path fill="#16143e" d="M0 441h125v-21h87v35h162v-12h174v19h233v-33h110v24h356v-41h193v108H0Z"/>
+  <path fill="none" stroke="#f9a884" stroke-width="3" stroke-dasharray="5 8" d="M0 453q390 63 750 22t690-16"/>
+  <path fill="#70559d" d="m420 487 271 4-157 3zm122 16 274-7-79 7zm-520-21 315 8H116zm957 2 446-11-121 11z"/>
+</svg>

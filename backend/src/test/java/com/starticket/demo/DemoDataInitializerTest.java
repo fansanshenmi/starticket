@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "app.demo.enabled=true",
         "app.demo.password=DeploymentPassword123",
-        "spring.datasource.url=jdbc:h2:mem:starticket_demo;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE"
+        "spring.datasource.name=starticket_demo"
 })
 @ActiveProfiles("test")
 class DemoDataInitializerTest {
