@@ -1,38 +1,98 @@
 # StarTicket 城市演出票务平台
 
-[![CI](https://github.com/InInNHD/starticket/actions/workflows/ci.yml/badge.svg)](https://github.com/InInNHD/starticket/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/InInNHD/starticket?display_name=tag)](https://github.com/InInNHD/starticket/releases)
-[![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)](backend/pom.xml)
+[![CI](https://github.com/fansanshenmi/starticket/actions/workflows/ci.yml/badge.svg)](https://github.com/fansanshenmi/starticket/actions/workflows/ci.yml)
+[![Java](https://img.shields.io/badge/Java-21-ED8B00)](backend/pom.xml)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?logo=springboot&logoColor=white)](backend/pom.xml)
+[![Vue](https://img.shields.io/badge/Vue-3-35495E?logo=vuedotjs)](frontend/package.json)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-246FDB?logo=docker&logoColor=white)](docker-compose.yml)
 
-面向城市演出与校园活动的 Java 票务交易平台，完整实现“活动发布 → 选座锁座 → 下单支付 → 电子票 → 入场核销 → 取消退款”，重点验证并发一致性、接口幂等和消息可靠性。
+StarTicket 让主办方发布演出、观众在线选座购票、检票员核销票码。你可以在本地用四个角色走完一次交易，观察两个用户争抢同一座位、订单超时或支付回调重复到达时，系统如何处理库存和票据。
 
-## 一分钟了解
+[快速开始](#快速开始) · [页面截图](#页面截图) · [系统架构](#系统架构) · [压测结果](#压测结果) · [测试与验证](#测试与验证)
 
-| 维度 | 项目证据 |
-|---|---|
-| 业务闭环 | 用户、主办方、管理员、检票员四角色；覆盖发布、审核、售票、支付、退款与核销 |
-| 并发正确性 | Redis Lua 可选预锁 + MySQL 条件更新最终兜底；限购、幂等回调、单次核销均有并发测试 |
-| 消息可靠性 | 本地事务 Outbox、RabbitMQ 延迟关单、失败重试、死信落库与人工重放 |
-| 可验证性 | 27 项流程/真实依赖测试 + Playwright 浏览器验收，18 轮固定资源压测，无重复座位、无超卖 |
+![StarTicket 首页，城市夜景、票根式登录表单和九个可购买的演示活动](docs/images/home.png)
+
+## 快速开始
+
+准备好 Git 和带 Compose 的 Docker 环境。Windows 用户可使用 Docker Desktop 和 WSL 2。前后端都在容器内构建，本机无需另装 Java 或 Node.js。
 
 ```bash
+git clone https://github.com/fansanshenmi/starticket.git
+cd starticket
 docker compose up -d --build
-# Web: http://localhost:8081  |  体验账号: admin / Password123
 ```
 
-[在线体验](https://starticket.fireflyiv.com) · [查看页面截图](#页面截图) · [阅读架构方案](docs/02-architecture.md) · [查看真实性能报告](docs/03-performance-report.md) · [打开 Swagger](http://localhost:18080/swagger-ui.html)
+首次启动需要下载镜像和初始化数据库。等[后端健康检查](http://localhost:18080/actuator/health)返回 `UP` 后，打开 **[http://localhost:8081](http://localhost:8081)**。
 
-## 项目定位
-- 架构形态：按业务模块组织的单体应用
-- 开发策略：先保证数据库交易闭环，再加入 Redis、RabbitMQ、限流和监控
-- 核心难点：座位库存、订单状态、接口幂等、超时释放、支付回调、票码核销
+### 第一次购票
 
-## 技术栈
+把登录框预填的 `admin` 改为 `user`，保留默认密码 `Password123`。登录后打开「星光电台·现场录制」，点击「选择座位」，选座并创建订单。到「我的订单」完成模拟支付，再打开「我的电子票」查看二维码。
 
-`Java 21` · `Spring Boot 3.5` · `Spring Security/JWT` · `JPA/JdbcTemplate` · `MySQL 8.4` · `Redis 7` · `RabbitMQ 4` · `Flyway` · `Vue 3/TypeScript` · `Docker Compose` · `Testcontainers` · `Prometheus/Grafana` · `GitHub Actions`
+| 演示账号 | 角色 | 可以体验的操作 |
+| --- | --- | --- |
+| `user` | 观众 | 筛选活动、选座、模拟支付、查看电子票和申请退款 |
+| `organizer` | 主办方 | 创建活动、配置场次和票档、提交审核、查看销售情况 |
+| `admin` | 管理员 | 管理场馆与座位模板、审核活动、查询平台订单和处理消息异常 |
+| `checker` | 检票员 | 核销电子票，验证同一张票无法重复使用 |
+
+四个账号共用上述演示密码。支付采用模拟回调，不会产生真实扣款。请勿输入真实个人信息。
+
+<details>
+<summary>演示数据与已有部署升级</summary>
+
+Docker Compose 默认开启演示数据。首次部署到空库会生成 **15 个活动、23 个场次、49 个票档和 1,988 个场次座位**。首页展示 9 个活动，另外 6 个在第二页。
+
+新增的 9 个活动从首次初始化满三周后的首个周六起排期。升级时保留 MySQL 数据卷，在项目目录重新执行 `docker compose up -d --build`。初始化会跳过同名活动，保留原场次和订单。已过期的活动不会自动延期。若场馆模板缺少所需分区，对应活动会跳过。
+
+演示初始化会恢复预设账号的密码。对外部署前请关闭演示初始化（`STARTICKET_DEMO_ENABLED=false`），更换默认账号密码及所有密钥。配置项见 [.env.example](.env.example)。
+
+</details>
+
+<details>
+<summary>本地服务地址与启动排查</summary>
+
+| 服务 | 本地入口 |
+| --- | --- |
+| Vue 3 + Nginx | [购票首页](http://localhost:8081) |
+| Spring Boot | [Swagger UI](http://localhost:18080/swagger-ui.html) · [健康检查](http://localhost:18080/actuator/health) |
+| 消息队列 | [RabbitMQ 管理台](http://localhost:15672) |
+| 监控 | [Prometheus](http://localhost:9090) · [Grafana](http://localhost:13000) |
+
+如果页面无法访问或接口返回 502，先检查容器状态和后端日志。
+
+```bash
+docker compose ps
+docker compose logs backend --tail 100
+```
+
+</details>
+
+## 页面截图
+
+以下截图来自全新部署的演示环境。点击图片可查看原图。截图浏览器使用 UTC，场次时间会随浏览器时区变化。
+
+| 活动详情 · 查看购票须知与场次 | 选座购票 · 查看票价与已选座位 |
+| --- | --- |
+| [![原创话剧《末班渡轮》的两个场次](docs/images/event-detail.png)](docs/images/event-detail.png) | [![星光电台录制现场，已选 B-02 和 B-03](docs/images/seat-selection.png)](docs/images/seat-selection.png) |
+
+<details>
+<summary>主办方工作台 · 编写活动草稿、查询已发布活动</summary>
+
+![主办方活动编辑表单和运营列表](docs/images/organizer-dashboard.png)
+
+</details>
+
+<details>
+<summary>管理员工作台 · 管理场馆和座位模板</summary>
+
+![管理员新建场馆表单和六个演示场馆的座位布局入口](docs/images/admin-dashboard.png)
+
+</details>
 
 ## 系统架构
+
+前端采用 Vue 3、TypeScript 和 Element Plus，由 Nginx 代理 `/api` 请求。后端采用 Java 21 和 Spring Boot 3.5，以 Spring Security 和 JWT 控制角色权限，使用 JPA、JdbcTemplate 访问 MySQL 8.4，Flyway 管理数据库迁移。
+
 
 ```mermaid
 flowchart LR
@@ -49,7 +109,7 @@ flowchart LR
     Prometheus --> Grafana[Grafana]
 ```
 
-采用模块化单体而不是微服务：账户、活动、库存、订单、支付和票务按包边界隔离，但共享一个进程和数据库事务，便于应届生项目把业务闭环、并发正确性和可观测性做深。
+账户、活动、库存、订单和票务按包划分，运行在同一个后端进程中。库存变更、订单和 Outbox 消息可以在同一个数据库事务内提交。
 
 ## 核心下单时序
 
@@ -62,7 +122,7 @@ sequenceDiagram
     participant Outbox as Outbox/RabbitMQ
     User->>API: POST /api/orders + Idempotency-Key
     API->>DB: 查询幂等记录与用户限购数量
-    API->>Redis: 原子预锁座位（可降级）
+    API->>Redis: 可选 Lua 预锁（默认关闭）
     Redis-->>API: 预锁成功/已被占用
     API->>DB: 条件更新 AVAILABLE → LOCKED
     API->>DB: 创建订单、订单项、幂等记录和 Outbox
@@ -72,109 +132,23 @@ sequenceDiagram
     API->>DB: 超时订单关闭并释放库存
 ```
 
-## 页面截图
-
-| 登录与公开活动 | 用户选座 |
-|---|---|
-| ![StarTicket 登录与活动页](docs/images/home.png) | ![StarTicket 座位选择](docs/images/seat-selection.png) |
-
-| 主办方工作台 | 管理员工作台 |
-|---|---|
-| ![StarTicket 主办方工作台](docs/images/organizer-dashboard.png) | ![StarTicket 管理员工作台](docs/images/admin-dashboard.png) |
-
-## 第一版模块
-
-```text
-account       账户、认证和角色
-venue         场馆、区域和座位模板
-event         活动、场次和票档
-inventory     场次座位、锁座和释放
-order         订单、订单项和退款申请
-payment       模拟支付和幂等回调
-ticket        电子票、票码和入场核销
-admin         活动审核和失败消息重放
-```
-
-模块使用包边界隔离，不为每个模块单独部署。首版只有一个后端进程、一个 MySQL、一个 Redis 和一个 RabbitMQ。
-
-## 文档
-
-- [需求规格](docs/01-requirements.md)
-- [架构与技术方案](docs/02-architecture.md)
-- [真实性能测试报告](docs/03-performance-report.md)
-
-## 镜像交付
-
-推送语义化版本标签后，发布流水线会先执行后端、前端、浏览器交易闭环和压测工具回归，再向 GHCR 推送不可变版本的前后端镜像，最后生成 GitHub Release。`v1.1.0` 对应以下镜像标签：
-
-```bash
-docker pull ghcr.io/ininnhd/starticket-backend:1.1.0
-docker pull ghcr.io/ininnhd/starticket-frontend:1.1.0
-```
-
-镜像同时发布 `1.1` 和 `latest` 标签；服务器可运行 `./deploy/deploy.sh 1.1.0` 健康检查后切换，失败自动回退，`./deploy/deploy.sh rollback` 可主动回滚。源码归档和自动生成的变更说明见 [Releases](https://github.com/InInNHD/starticket/releases)。
-
-## 本地启动
-
-环境要求：JDK 21、Maven 3.9+、Node.js 22+、Docker Desktop。
-
-```bash
-# 构建并启动前端、后端、MySQL、Redis、RabbitMQ、Prometheus 和 Grafana
-docker compose up -d --build
-```
-
-- Web：`http://localhost:8081`
-- Swagger：`http://localhost:18080/swagger-ui.html`
-- 健康检查：`http://localhost:18080/actuator/health`
-- Prometheus：`http://localhost:9090`
-- Grafana：`http://localhost:13000`
-- RabbitMQ 管理页：`http://localhost:15672`
-
-只进行本地开发时，也可以先执行 `docker compose up -d mysql redis rabbitmq`，然后分别运行 `mvn spring-boot:run` 和 `npm run dev`。
-
-生产或共享环境必须通过 `STARTICKET_JWT_SECRET` 提供至少 32 字节的随机 JWT 密钥；未配置时应用只为本地开发生成一次性随机密钥。
-
-Docker Compose 默认开启本地演示数据。`admin`、`organizer`、`checker`、`user` 四个账号的默认密码均为 `Password123`。
-
-首次部署到空数据库时，系统会创建 15 个活动、23 个未来场次、49 个票档和 1,988 个场次座位。首页第一屏列表展示新增的 9 个活动，涵盖演唱会、话剧、展览、喜剧、校园活动和其他活动。原有 6 个活动可在第二页查看。
-
-新增场次从首次初始化满三周后的首个周六起排期，按上海时间计算。已有部署升级时保留原有数据卷，执行 `docker compose up -d --build` 即可。初始化会跳过同名活动，不会重排已有场次或覆盖订单。场馆模板已被修改的情况下，缺少对应场馆或分区的新增活动会跳过。
-
-公开体验站设置 `STARTICKET_DEMO_PUBLIC=true` 禁止 Outbox/死信人工重放，请勿录入真实个人信息。正式业务环境必须设置 `STARTICKET_DEMO_ENABLED=false` 并更换所有密钥。
-
-如果浏览器提示拒绝连接，先确认 Docker Desktop 已启动，再执行：
-
-```bash
-docker compose ps
-docker compose logs backend --tail 100
-```
-
-当前活动发布链路为：管理员建立场馆/区域/座位模板 → 主办方创建活动草稿 → 添加场次 → 按场馆区域配置票档 → 提交审核 → 管理员通过或驳回 → 普通用户查看已公开活动。
-
-完整交易链路为：用户选择场次与座位 → 可选 Redis Lua 预锁 → MySQL 条件锁座 → 幂等创建待支付订单 → Outbox 发布超时消息 → 模拟支付回调 → 座位售出并生成电子票 → 检票员单次核销；取消、超时或退款会按状态释放库存。默认使用已被压测证明更适合当前规模的 MySQL 路径，需要热点削峰时才设置 `STARTICKET_REDIS_PRELOCK_ENABLED=true`。
+订单创建后，RabbitMQ 延迟消息触发超时检查。支付成功后系统生成电子票。取消订单、超时或整单退款时，系统按订单状态释放库存。
 
 ## 核心难点与实现
 
 | 难点 | 实现 | 验证方式 |
 |---|---|---|
-| 并发超卖 | Redis Lua 提前削峰，MySQL 条件更新和唯一约束最终兜底 | 100 线程争同一座位 + SQL 全库断言 |
+| 并发超卖 | 可选 Redis Lua 预锁，MySQL 条件更新和唯一约束最终兜底 | 100 线程争同一座位 + SQL 全库断言 |
 | 拆单绕过限购 | 事务内统计待支付/已支付票数，结合场次级互斥更新 | 同一用户并发创建订单测试 |
 | 重复请求和回调 | 幂等键唯一约束、状态机校验、冲突后回读既有结果 | 并发幂等下单、支付回调、退款和核销测试 |
-| 消息可靠性 | 业务事务写 Outbox，原子抢占发布，失败重试、死亡记录与人工重放 | RabbitMQ 中断恢复测试 |
+| 消息可靠性 | 业务事务写 Outbox，原子抢占发布，失败重试、死信落库与人工重放 | RabbitMQ 中断恢复测试 |
 | Redis 可用性 | 活动冷缓存回源 MySQL；1 秒超时后缓存、限流和预锁自动降级 | 真实 Redis 停机与冷/热缓存 Testcontainers 测试 |
 | 多角色运营闭环 | 用户、主办方、管理员、检票员四类权限和审计日志 | Testcontainers 端到端流程测试 |
 | 故障定位 | Problem Details 携带 requestId，Prometheus 指标和预置 Grafana 看板 | 集成测试与 Docker 冒烟验证 |
 
-## 设计取舍
+## 压测结果
 
-- MySQL 是库存最终事实来源；Redis 负责活动缓存和下单限流，预锁默认关闭，仅在热点策略验证后开启，故障时降级到数据库条件更新。
-- 使用本地事务 + Outbox 保证订单和待发送事件一起提交，接受消息的最终一致性，避免在单体项目中引入分布式事务框架。
-- 保留模块化单体，避免为展示技术而拆微服务；当压测证明单体资源或团队边界成为瓶颈时再拆分。
-- 支付采用签名模拟回调，重点验证支付单唯一性、回调幂等和订单状态流转，不在求职项目中伪装真实支付资质。
-
-## 压测结论
-
-测试使用专用 Compose 将服务端固定在 4 vCPU / 8 GB 预算内，准备 300 个预热专用用户、1000 个正式专用用户、5000 个座位以及互不复用的预热/正式场次。两种方案在 300 并发下对 1、100、1000 个座位各执行 3 轮，每轮固定 1000 次请求。18 轮的 `429`、`5xx`、传输错误、重复座位和超卖均为 0，SQL 全局断言为 `PASS`。
+[仓库记录的库存压测](docs/03-performance-report.md)使用 4 vCPU、8 GB 内存和 300 并发。每种库存规模分别测试 MySQL 条件更新和 Redis 预锁两条路径，每轮 1,000 次请求，重复三轮取中位数。18 轮测试均未出现重复售座或超卖。
 
 | 场景 | MySQL 成功 / 冲突吞吐 | Redis + MySQL 成功 / 冲突吞吐 | `201 / 409` | 结论 |
 |---|---:|---:|---:|---|
@@ -182,61 +156,46 @@ docker compose logs backend --tail 100
 | 100 个座位 | 21.38 / 192.38 req/s | 19.39 / 174.50 req/s | 100 / 900 | Redis 成功吞吐约低 9.3% |
 | 1000 个分散座位 | 214.34 / 0 req/s | 193.80 / 0 req/s | 1000 / 0 | Redis 成功吞吐约低 9.6% |
 
-旧测试的正式场次已被预热售空，所谓“Redis 吞吐提升 41.8%”实际是更快返回 `409`，现已删除该无效结论。本轮没有证明 Redis 路径更快，因此默认采用 MySQL 条件更新，只把 Redis 预锁保留为需要重新压测验证的可选热点策略。完整环境、6 组中位数、18 轮原始结果和 SQL 断言见[性能测试报告](docs/03-performance-report.md)。
+单座位场景只有一次下单成功，其余 999 次均返回冲突。评估售票能力时，应单独看成功吞吐量。基于这组结果，项目默认使用 MySQL 条件更新，可用 `STARTICKET_REDIS_PRELOCK_ENABLED=true` 开启预锁进行对照测试。
 
-## 测试与验证
+<details>
+<summary>复现库存与活动详情压测（PowerShell 7）</summary>
 
-```bash
-# 15 个 H2 快速测试（不需要 Docker）
-cd backend && mvn test
+在独立压测环境执行，默认使用端口 `18081`。活动详情命令中的 `1` 是活动 ID。
 
-# 另加 12 个真实 MySQL、Redis、RabbitMQ 集成测试
-cd backend && mvn verify -Pintegration
-
-# 前端类型检查和生产构建
-cd frontend && npm ci && npm run build
-
-# 启动 Compose 后执行完整购票与电子票浏览器验收
-cd frontend && npm run test:e2e
-
-# 固定 4 vCPU / 8 GB、独立预热场次的完整库存压测（PowerShell 7）
+```powershell
 ./load/Prepare-Sustained.ps1
 ./load/Run-Sustained.ps1
-
-# 热门活动详情 500 并发验收
 java load/OrderRace.java --event-details http://localhost:18081 1 500 10 30 load/results/event-details-c500-r1.json
 ```
 
+</details>
 
-## 当前进度
+## 测试与验证
 
-- [x] Maven、Vue 和 Docker Compose 工程骨架
-- [x] Flyway 账户表迁移
-- [x] 用户注册、登录、JWT 签发与受保护的当前用户接口
-- [x] 注册/登录前端页面
-- [x] 账户完整流程集成测试
-- [x] 场馆、区域、规则化座位模板和管理页面
-- [x] 活动、场次、区域票档、提交审核、审核通过/驳回和公开查询
-- [x] 场次座位快照、数据库条件锁座、幂等订单、取消和超时释放
-- [x] 模拟支付、签名回调、电子票、单次核销和整单模拟退款
-- [x] Redis Lua 预锁、热点缓存、限流和数据库降级
-- [x] RabbitMQ 延迟关单、Outbox 重试、死信查询和定时补偿
-- [x] Testcontainers 真实 MySQL、Redis、RabbitMQ 并发一致性测试
-- [x] Prometheus 业务指标、告警规则、Grafana 预置仪表盘、Swagger 和 GitHub Actions
-- [x] 固定 4 vCPU / 8 GB，独立预热/正式场次的 MySQL-only 与 Redis Lua + MySQL 三轮性能对比
-- [x] 18 轮固定库存测试分项统计 `201/409/429/5xx`，SQL 断言无重复座位和超卖
-- [x] 热门活动详情 500 并发三轮验收，36768 次正式请求无服务端错误
-- [x] 活动与订单服务端搜索分页、主办方销售看板和管理员订单查询
-- [x] 草稿场次编辑停用、票档编辑启停和运营查询索引
-- [x] 活动取消、管理员下架、演出结束后自动结束活动
-- [x] Outbox 多实例原子抢占、超时恢复、消费死信落库重放和关键操作审计
-- [x] 统一 Problem Details 与 requestId 追踪、Swagger JWT 授权和 Grafana 运行监控
-- [x] 27 个高价值流程及真实依赖并发测试，覆盖权限、归属、签名、状态竞争、Demo 数据、冷缓存和 Redis 故障降级
-- [x] Playwright 自动完成登录、选座、下单、支付和电子票二维码浏览器验收
-- [x] JWT 签名、过期时间与 issuer 校验，公开演示环境禁用危险运维写操作
-- [x] 订单分页批量装配明细、角色工作台按需加载和静态资源长期缓存
-- [x] `v1.1.0` 标签触发完整回归、GHCR 不可变镜像发布、健康检查部署与版本回滚
+以下命令分别从仓库根目录执行。后端使用 JDK 21 和 Maven 3.9+，前端使用 Node.js 22。集成测试通过 Testcontainers 启动 MySQL、Redis 和 RabbitMQ，需要 Docker。
 
-## 版本边界
+| 验证内容 | 命令 |
+| --- | --- |
+| 16 项 H2 测试，覆盖权限、活动、场馆、订单和演示数据 | `mvn -f backend/pom.xml test` |
+| 在默认测试基础上增加 12 项真实依赖集成测试 | `mvn -f backend/pom.xml verify -Pintegration` |
+| 前端类型检查和生产构建 | `npm --prefix frontend ci && npm --prefix frontend run build` |
+| 压测工具自检 | `java load/OrderRace.java --self-test` |
 
-首版不接入真实支付、不拆微服务、不做分库分表、不做推荐算法、不支持复杂优惠券。等完整闭环、测试和压测完成后，再根据实际瓶颈决定是否增加。
+**浏览器端到端测试**会创建订单、模拟支付并生成电子票。请在独立演示环境中启动 Compose，再执行以下命令。
+
+```bash
+cd frontend
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+[GitHub Actions](https://github.com/fansanshenmi/starticket/actions/workflows/ci.yml) 在推送和拉取请求时运行后端验证、前端构建及浏览器测试。
+
+## 项目文档
+
+- [需求规格](docs/01-requirements.md) · 角色权限、业务规则与验收条件
+- [架构方案](docs/02-architecture.md) · 服务边界、数据模型与交易流程
+- [性能测试报告](docs/03-performance-report.md) · 资源配置、复现步骤和 SQL 断言
+- [问题反馈](https://github.com/fansanshenmi/starticket/issues) · [版本发布](https://github.com/fansanshenmi/starticket/releases)
