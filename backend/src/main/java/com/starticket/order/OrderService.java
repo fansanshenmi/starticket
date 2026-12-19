@@ -124,8 +124,7 @@ public class OrderService {
                     WHERE performance_id = ? AND seat_id = ? AND status = 'AVAILABLE'
                     """, orderNo, expiresAt, performanceId, seatId);
             if (updated != 1) {
-                meters.counter("starticket.order.lock.failed").increment();
-                throw new ApiException(HttpStatus.CONFLICT, "所选座位已被占用，请刷新座位图");
+                throw seatConflict();
             }
         }
 
@@ -279,20 +278,30 @@ public class OrderService {
         }
     }
 
+    private ApiException seatConflict() {
+        meters.counter("starticket.order.lock.failed").increment();
+        return new ApiException(HttpStatus.CONFLICT, "所选座位已被占用，请刷新座位图");
+    }
+
     private void validatePurchaseLimits(long userId, long performanceId, List<Long> seatIds) {
         String placeholders = String.join(",", java.util.Collections.nCopies(seatIds.size(), "?"));
         Object[] selectedArgs = new Object[seatIds.size() + 1];
         selectedArgs[0] = performanceId;
         for (int i = 0; i < seatIds.size(); i++) selectedArgs[i + 1] = seatIds.get(i);
         List<TierSelection> selections = jdbc.query("""
-                SELECT ps.ticket_tier_id, t.name, t.purchase_limit, COUNT(*)
+                SELECT ps.ticket_tier_id, t.name, t.purchase_limit, COUNT(*),
+                       COUNT(CASE WHEN ps.status = 'AVAILABLE' THEN 1 END)
                 FROM st_performance_seat ps JOIN st_ticket_tier t ON t.id = ps.ticket_tier_id
                 WHERE ps.performance_id = ? AND ps.seat_id IN (%s)
                 GROUP BY ps.ticket_tier_id, t.name, t.purchase_limit
                 """.formatted(placeholders), (rs, row) -> new TierSelection(
-                rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getInt(4)), selectedArgs);
+                        rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)), selectedArgs);
         if (selections.stream().mapToInt(TierSelection::selected).sum() != seatIds.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "所选座位不属于当前场次");
+        }
+        // 复用票档查询提前拒绝已占座位。并发读到可售时仍由条件 UPDATE 决定锁座归属。
+        if (selections.stream().anyMatch(tier -> tier.available() < tier.selected())) {
+            throw seatConflict();
         }
 
         Integer activeInPerformance = jdbc.queryForObject("""
@@ -370,7 +379,7 @@ public class OrderService {
                               String tierName, BigDecimal price) {
     }
 
-    private record TierSelection(long tierId, String name, int limit, int selected) {
+    private record TierSelection(long tierId, String name, int limit, int selected, int available) {
     }
 
     private record OrderHeader(String orderNo, long performanceId, BigDecimal totalAmount, String status,

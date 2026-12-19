@@ -74,7 +74,23 @@ class TransactionFlowTest {
         mvc.perform(post("/api/orders").header("Authorization", bearer(buyer2))
                         .header("Idempotency-Key", "idem-conflict").contentType(MediaType.APPLICATION_JSON)
                         .content(orderBody1))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("所选座位已被占用，请刷新座位图"));
+
+        // 混选已占和可用座位必须整单拒绝，第二个座位仍可在后续独立下单。
+        mvc.perform(post("/api/orders").header("Authorization", bearer(buyer2))
+                        .header("Idempotency-Key", "idem-mixed").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"performanceId":%d,"seatIds":[%d,%d]}
+                                """.formatted(performanceId, seat2, seat1)))
                 .andExpect(status().isConflict());
+        mvc.perform(post("/api/orders").header("Authorization", bearer(buyer2))
+                        .header("Idempotency-Key", "idem-invalid").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"performanceId":%d,"seatIds":[%d,%d]}
+                                """.formatted(performanceId, seat1, Long.MAX_VALUE)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("所选座位不属于当前场次"));
 
         String payment1 = postJson("/api/payments", buyer, "{\"orderNo\":\"" + orderNo1 + "\"}");
         String paymentNo1 = json.readTree(payment1).get("paymentNo").asText();
