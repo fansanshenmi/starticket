@@ -1,0 +1,5 @@
+FROM maven:3.9-eclipse-temurin-21
+WORKDIR /lab
+COPY OrderRace.java .
+RUN javac -encoding UTF-8 OrderRace.java
+ENTRYPOINT ["java","-cp","/lab","OrderRace","--inventory","http://backend:8080"]

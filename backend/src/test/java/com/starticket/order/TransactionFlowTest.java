@@ -53,7 +53,7 @@ class TransactionFlowTest {
                 """.formatted(venueId, starts, Instant.now().minus(1, ChronoUnit.DAYS),
                 starts.minus(1, ChronoUnit.DAYS))));
         postJson("/api/organizer/performances/" + performanceId + "/tiers", organizer, """
-                {"areaId":%d,"name":"VIP 票","price":199.00,"color":"#6B3BFF","purchaseLimit":2}
+                {"areaId":%d,"name":"VIP 票","price":199.00,"color":"#6B3BFF","purchaseLimit":1}
                 """.formatted(areaId));
         postJson("/api/organizer/events/" + eventId + "/submit", organizer, null);
         postJson("/api/admin/events/" + eventId + "/approve", admin, null);
@@ -83,7 +83,8 @@ class TransactionFlowTest {
                         .content("""
                                 {"performanceId":%d,"seatIds":[%d,%d]}
                                 """.formatted(performanceId, seat2, seat1)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("所选座位已被占用，请刷新座位图"));
         mvc.perform(post("/api/orders").header("Authorization", bearer(buyer2))
                         .header("Idempotency-Key", "idem-invalid").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -108,6 +109,11 @@ class TransactionFlowTest {
                 .andExpect(status().isConflict());
 
         String orderBody2 = "{\"performanceId\":" + performanceId + ",\"seatIds\":[" + seat2 + "]}";
+        mvc.perform(post("/api/orders").header("Authorization", bearer(buyer))
+                        .header("Idempotency-Key", "idem-paid-limit").contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody2))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("VIP 票每个账号限购1张"));
         String orderNo2 = json.readTree(createOrder(buyer2, "idem-flow-2", orderBody2)).get("orderNo").asText();
         String paymentNo2 = json.readTree(postJson("/api/payments", buyer2,
                 "{\"orderNo\":\"" + orderNo2 + "\"}")).get("paymentNo").asText();

@@ -304,22 +304,19 @@ public class OrderService {
             throw seatConflict();
         }
 
-        Integer activeInPerformance = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM st_order_item i JOIN st_order o ON o.id = i.order_id
+        // 已持有的票同样受每场 6 张上限约束，一次读取即可核对总数及各票档数量。
+        List<Long> activeTiers = jdbc.queryForList("""
+                SELECT i.ticket_tier_id FROM st_order_item i JOIN st_order o ON o.id = i.order_id
                 WHERE o.user_id = ? AND o.performance_id = ?
                   AND o.status IN ('PENDING_PAYMENT', 'PAID', 'REFUNDING')
-                """, Integer.class, userId, performanceId);
-        if ((activeInPerformance == null ? 0 : activeInPerformance) + seatIds.size() > 6) {
+                """, Long.class, userId, performanceId);
+        if (activeTiers.size() + seatIds.size() > 6) {
             throw new ApiException(HttpStatus.CONFLICT, "同一用户每场最多持有6张有效票");
         }
 
         for (TierSelection selection : selections) {
-            Integer activeInTier = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM st_order_item i JOIN st_order o ON o.id = i.order_id
-                    WHERE o.user_id = ? AND o.performance_id = ? AND i.ticket_tier_id = ?
-                      AND o.status IN ('PENDING_PAYMENT', 'PAID', 'REFUNDING')
-                    """, Integer.class, userId, performanceId, selection.tierId());
-            if ((activeInTier == null ? 0 : activeInTier) + selection.selected() > selection.limit()) {
+            int activeInTier = java.util.Collections.frequency(activeTiers, selection.tierId());
+            if (activeInTier + selection.selected() > selection.limit()) {
                 throw new ApiException(HttpStatus.CONFLICT,
                         selection.name() + "每个账号限购" + selection.limit() + "张");
             }
